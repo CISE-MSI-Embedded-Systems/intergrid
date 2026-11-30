@@ -1,10 +1,18 @@
+// measure.c: turning raw samples into RMS values.
+//
+// An AC voltage swings from +17 V to -17 V sixty times a second, so a single
+// sample says little. RMS (root mean square) gives one steady number: square
+// every sample, average the squares, take the square root. A healthy 12 V
+// source reads 12.0. The window is 100 samples = 100 ms = six 60 Hz cycles.
+
 #include "intergrid/intergrid.h"
 #include <math.h>
 
-#define WINDOW_SIZE 100
-
+// Running RMS over the last IG_RMS_WINDOW_SAMPLES samples.
+// RMS = sqrt(mean of the squares). Instead of re-adding 100 squares on every
+// sample, we keep their sum and only swap the oldest square for the newest.
 static inline double rms_update(IgRmsSamples *rms, double sample) {
-  if (rms->count == WINDOW_SIZE) {
+  if (rms->count == IG_RMS_WINDOW_SAMPLES) {
     double old = rms->samples[rms->index];
     rms->sum_squared -= old * old;
   } else {
@@ -14,19 +22,48 @@ static inline double rms_update(IgRmsSamples *rms, double sample) {
   rms->samples[rms->index] = sample;
   rms->sum_squared += sample * sample;
 
-  rms->index = (rms->index + 1) % WINDOW_SIZE;
+  rms->index = (rms->index + 1) % IG_RMS_WINDOW_SAMPLES;
+
+  // Adding and subtracting floating-point numbers millions of times lets tiny
+  // rounding errors pile up. Once per trip around the buffer, rebuild the sum
+  // from the stored samples so the error can never grow.
+  if (rms->index == 0) {
+    double sum = 0.0;
+    for (int i = 0; i < rms->count; i += 1)
+      sum += rms->samples[i] * rms->samples[i];
+    rms->sum_squared = sum;
+  }
+
+  // Rounding could leave the sum a hair below zero; sqrt() of a negative
+  // number is not a number, so clamp it.
+  if (rms->sum_squared < 0.0)
+    rms->sum_squared = 0.0;
 
   return sqrt(rms->sum_squared / (double)rms->count);
 }
 
+// Called by the platform once per sample (every 1 ms). Updates the RMS of
+// every line, marks lines whose window is full, then runs the protection
+// logic on the fresh values.
+void ig_on_sample(Ig *ig, Pf *pf, double time, const float *buf_volts,
+                  const float *buf_amps, uint8_t len) {
+  // Never write past our arrays, whatever the caller passes.
+  if (len > IG_CONFIG_LINES_MAX)
+    len = IG_CONFIG_LINES_MAX;
 
-void ig_on_sample(Ig *ig, Pf *pf, double time, const float *buf_volts, const float *buf_amps, uint8_t len) {
+  ig->time = time;
+
   // TODO: analyze samples (more than just rms)
+  IgMeasurements *m = &ig->measurements;
   for (int i = 0; i < len; i += 1) {
-    ig->measurements.lines_volts_rms[i] = rms_update(&ig->measurements.lines_volts_rms_samples[i], buf_volts[i]);
-    ig->measurements.lines_amps_rms[i] = rms_update(&ig->measurements.lines_amps_rms_samples[i], buf_amps[i]);
+    m->lines_volts_rms[i] =
+        rms_update(&m->lines_volts_rms_samples[i], buf_volts[i]);
+    m->lines_amps_rms[i] =
+        rms_update(&m->lines_amps_rms_samples[i], buf_amps[i]);
+    m->lines_ready[i] =
+        m->lines_volts_rms_samples[i].count == IG_RMS_WINDOW_SAMPLES;
   }
-  ig->measurements.lines_len = len;
+  m->lines_len = len;
 
   ig_on_protect(ig, pf);
 }

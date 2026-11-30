@@ -1,0 +1,5 @@
+# Node A loses its source at t = 2 s; it comes back at t = 6 s.
+# Expected: B feeds A's critical load through the tie line; A's noncritical
+# load stays off. When A's source returns, the tie opens and A runs alone.
+2.0 a.source 0.0
+6.0 a.source 1.0

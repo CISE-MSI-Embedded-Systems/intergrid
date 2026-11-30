@@ -1,0 +1,3 @@
+# Node A's source sags to 85% (10.2 V RMS) at t = 2 s and recovers at t = 6 s.
+2.0 a.source 0.85
+6.0 a.source 1.0

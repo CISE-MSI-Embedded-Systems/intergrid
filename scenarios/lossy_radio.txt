@@ -1,0 +1,4 @@
+# A loses its source while half of all radio messages are lost.
+# Coordination should still happen, just a little later.
+1.0 radio 0.5
+2.0 a.source 0.0

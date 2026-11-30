@@ -1,0 +1,7 @@
+# A loses its source and B starts helping. At t = 4 s the radio link goes
+# down. After 1 s of silence both nodes give up on each other and open the
+# tie (they can no longer coordinate, so they fail safe).
+# The link comes back at t = 7 s and the tie closes again.
+2.0 a.source 0.0
+4.0 radio 1.0
+7.0 radio 0.0

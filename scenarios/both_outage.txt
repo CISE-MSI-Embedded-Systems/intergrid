@@ -1,0 +1,6 @@
+# Both sources die at t = 2 s. Nobody can help: everything is shed.
+# A comes back at t = 4 s and then helps B, until B's source returns at 7 s.
+2.0 a.source 0.0
+2.0 b.source 0.0
+4.0 a.source 1.0
+7.0 b.source 1.0
