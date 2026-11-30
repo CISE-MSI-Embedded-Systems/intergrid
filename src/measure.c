@@ -19,14 +19,19 @@ static inline double rms_update(IgRmsSamples *rms, double sample) {
   return sqrt(rms->sum_squared / (double)rms->count);
 }
 
-
-void ig_on_sample(Ig *ig, Pf *pf, double time, const float *buf_volts, const float *buf_amps, uint8_t len) {
+void ig_on_sample(Ig *ig, Pf *pf, double time, double bus_volts,
+                  const float *lines_volts, const float *lines_amps,
+                  uint8_t lines_len) {
   // TODO: analyze samples (more than just rms)
-  for (int i = 0; i < len; i += 1) {
-    ig->measurements.lines_volts_rms[i] = rms_update(&ig->measurements.lines_volts_rms_samples[i], buf_volts[i]);
-    ig->measurements.lines_amps_rms[i] = rms_update(&ig->measurements.lines_amps_rms_samples[i], buf_amps[i]);
+  ig->measurements.bus_volts_rms =
+    rms_update(&ig->measurements.bus_volts_rms_samples, bus_volts);
+  for (int i = 0; i < lines_len; i += 1) {
+    ig->measurements.lines_volts_rms[i] =
+      rms_update(&ig->measurements.lines_volts_rms_samples[i], lines_volts[i]);
+    ig->measurements.lines_amps_rms[i] =
+      rms_update(&ig->measurements.lines_amps_rms_samples[i], lines_amps[i]);
   }
-  ig->measurements.lines_len = len;
+  ig->measurements.lines_len = lines_len;
 
   ig_on_protect(ig, pf);
 }

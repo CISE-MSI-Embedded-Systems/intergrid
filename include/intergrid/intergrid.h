@@ -5,7 +5,7 @@
 #include <stdint.h>
 
 #define IG_CONFIG_LINES_MAX 16
-#define IG_RMS_WINDOW_SAMPLES 100
+#define IG_RMS_WINDOW_SAMPLES 128
 
 typedef enum {
   IG_LINE_TYPE_SOURCE,
@@ -42,6 +42,7 @@ typedef struct {
 typedef struct {
   IgLineConfig lines[IG_CONFIG_LINES_MAX];
   uint8_t lines_len;
+  uint8_t node_id;
 } IgConfig;
 
 typedef struct {
@@ -52,8 +53,10 @@ typedef struct {
 } IgRmsSamples;
 
 typedef struct {
+  IgRmsSamples bus_volts_rms_samples;
   IgRmsSamples lines_volts_rms_samples[IG_CONFIG_LINES_MAX];
   IgRmsSamples lines_amps_rms_samples[IG_CONFIG_LINES_MAX];
+  float bus_volts_rms;
   float lines_amps_rms[IG_CONFIG_LINES_MAX];
   float lines_volts_rms[IG_CONFIG_LINES_MAX];
   uint8_t lines_len;
@@ -69,7 +72,8 @@ void ig_init(Ig *ig, const IgConfig *config);
 void ig_on_config(Ig *ig, Pf *pf, const uint8_t *buf, uint8_t len);
 void ig_on_radio_rx(Ig *ig, Pf *pf, const uint8_t *buf, uint8_t len);
 
-void ig_on_sample(Ig *ig, Pf *pf, double time, const float *buf_volts,
-                  const float *buf_amps, uint8_t len);
+void ig_on_sample(Ig *ig, Pf *pf, double time, double bus_volts,
+                  const float *lines_volts, const float *lines_amps,
+                  uint8_t lines_len);
 
 void ig_on_protect(Ig *ig, Pf *pf);

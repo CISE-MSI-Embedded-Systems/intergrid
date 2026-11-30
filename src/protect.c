@@ -8,13 +8,13 @@ void ig_on_protect(Ig *ig, Pf *pf) {
     case IG_LINE_TYPE_SOURCE:
       if (ig->measurements.lines_volts_rms[i] >= ig->config.lines[i].source.min_volts &&
           ig->measurements.lines_volts_rms[i] <= ig->config.lines[i].source.max_volts) {
-        pf_printf(pf, "source mA = %f\n", ig->measurements.lines_amps_rms[i]);
-        pf_printf(pf, "source open %d\n", i);
+        // pf_printf(pf, "source mA = %f\n", ig->measurements.lines_amps_rms[i]);
+        // pf_printf(pf, "source open %d\n", i);
         pf_set_relay(pf, i, PF_RELAY_CONNECTED);
         available_amps += ig->config.lines[i].source.max_amps;
       } else {
-        pf_printf(pf, "source close %d\n", i);
-        // pf_set_relay(pf, i, PF_RELAY_DISCONNECTED);
+        // pf_printf(pf, "source close %d\n", i);
+        pf_set_relay(pf, i, PF_RELAY_DISCONNECTED);
       }
       break;
     case IG_LINE_TYPE_LOAD:
@@ -37,11 +37,11 @@ void ig_on_protect(Ig *ig, Pf *pf) {
           ig->measurements.lines_amps_rms[i] <= ig->config.lines[i].load.max_amps) {
         pf_set_relay(pf, i, PF_RELAY_CONNECTED);
         remaining_amps -= ig->config.lines[i].load.max_amps;
-        pf_printf(pf, "load open %d\n", i);
-        pf_printf(pf, "remaining_amps = %f\n", remaining_amps);
+        // pf_printf(pf, "load open %d\n", i);
+        // pf_printf(pf, "remaining_amps = %f\n", remaining_amps);
       } else {
-        pf_printf(pf, "load close %d\n", i);
-        pf_printf(pf, "remaining_amps = %f\n", remaining_amps);
+        // pf_printf(pf, "load close %d\n", i);
+        // pf_printf(pf, "remaining_amps = %f\n", remaining_amps);
         pf_set_relay(pf, i, PF_RELAY_DISCONNECTED);
       }
       break;
