@@ -79,6 +79,34 @@ static inline double vpp_update(const IgRmsSamples *samples) {
   return max - min;
 }
 
+// Detects a rising crossing and estimates its time by linear interpolation.
+static inline bool rising_crossing_update(IgFrequencyState *state,
+                                         double voltage, double time,
+                                         double dc_offset,
+                                         double *crossing_time) {
+  bool crossing = false;
+
+  if (state->has_previous_sample && time > state->previous_time) {
+    double previous = state->previous_voltage - dc_offset;
+    double current = voltage - dc_offset;
+
+    if (previous < 0.0 && current >= 0.0) {
+      double fraction = -previous / (current - previous);
+
+      *crossing_time = state->previous_time +
+          fraction * (time - state->previous_time);
+
+      crossing = true;
+    }
+  }
+
+  state->previous_voltage = voltage;
+  state->previous_time = time;
+  state->has_previous_sample = true;
+
+  return crossing;
+}
+
 // Called every 1 ms to update measurements, mark full windows,
 // and run the protection logic.
 void ig_on_sample(Ig *ig, Pf *pf, double time, const float *buf_volts,
