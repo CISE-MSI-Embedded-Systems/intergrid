@@ -283,6 +283,34 @@ static int send_char(char *message, int ident, void *user) {
   return 0;
 }
 
+// Prints AC voltage measurements for a node's source line.
+static void print_ac_measurements(const Pf *pf) {
+  const IgMeasurements *m = &pf->ig.measurements;
+
+  printf("[ac] t=%7.2fs | %c: ", world.time, pf->name);
+
+  // Report measurements only when the sample window is full.
+  if (m->lines_len == 0 || !m->lines_ready[0]) {
+    printf("source measurements not ready\n");
+    return;
+  }
+
+  printf("rms=%.3fV vpp=%.3fV amp=%.3fV dc=%.3fV ",
+         m->lines_volts_rms[0],
+         m->lines_volts_vpp[0],
+         m->lines_volts_amplitude[0],
+         m->lines_volts_dc_offset[0]);
+
+  // Avoid reporting invalid period and frequency values.
+  if (m->lines_frequency_valid[0]) {
+    printf("period=%.6fs frequency=%.3fHz\n",
+           m->lines_volts_period[0],
+           m->lines_volts_frequency[0]);
+  } else {
+    printf("period=N/A frequency=N/A\n");
+  }
+}
+
 // One [grid] line: both nodes' RMS values and relay positions.
 static void print_grid_status(void) {
   printf("[grid] t=%7.2fs", world.time);
@@ -295,6 +323,12 @@ static void print_grid_status(void) {
            pf->relays[1], pf->relays[2], pf->relays[3]);
   }
   printf("\n");
+
+
+  // Print source AC measurements for each node.
+  for (int n = 0; n < NODES; n += 1) {
+    print_ac_measurements(&world.nodes[n]);
+  }
 }
 
 // Where each ngspice vector goes: node index, line, volts or amps.
