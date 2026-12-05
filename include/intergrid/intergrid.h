@@ -106,7 +106,18 @@ typedef struct {
   int count;
 } IgRmsSamples;
 
-// Stores AC measurements for each line (RMS, Vpp, amplitude, DC offset)
+// Tracks samples and rising crossings for period and frequency measurements.
+typedef struct {
+  double previous_voltage;
+  double previous_time;
+  double last_crossing_time;
+
+  bool has_previous_sample;
+  bool has_previous_crossing;
+} IgFrequencyState;
+
+// Stores AC measurements for each line (RMS, Vpp, amplitude, DC offset,
+// period and frequency).
 typedef struct {
   IgRmsSamples lines_volts_rms_samples[IG_CONFIG_LINES_MAX];
   IgRmsSamples lines_amps_rms_samples[IG_CONFIG_LINES_MAX];
@@ -117,6 +128,12 @@ typedef struct {
   float lines_volts_vpp[IG_CONFIG_LINES_MAX];
   float lines_volts_amplitude[IG_CONFIG_LINES_MAX];
   float lines_volts_dc_offset[IG_CONFIG_LINES_MAX];
+
+  float lines_volts_period[IG_CONFIG_LINES_MAX];
+  float lines_volts_frequency[IG_CONFIG_LINES_MAX];
+
+  IgFrequencyState lines_frequency_state[IG_CONFIG_LINES_MAX];
+  bool lines_frequency_valid[IG_CONFIG_LINES_MAX];
 
   // True once a line's RMS window is full. Before that the RMS value is
   // computed from a partial window and must not be used for decisions.
