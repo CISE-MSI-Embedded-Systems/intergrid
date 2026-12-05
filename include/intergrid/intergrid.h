@@ -106,11 +106,18 @@ typedef struct {
   int count;
 } IgRmsSamples;
 
+// Stores AC measurements for each line (RMS, Vpp, amplitude, DC offset)
 typedef struct {
   IgRmsSamples lines_volts_rms_samples[IG_CONFIG_LINES_MAX];
   IgRmsSamples lines_amps_rms_samples[IG_CONFIG_LINES_MAX];
+
   float lines_amps_rms[IG_CONFIG_LINES_MAX];
   float lines_volts_rms[IG_CONFIG_LINES_MAX];
+
+  float lines_volts_vpp[IG_CONFIG_LINES_MAX];
+  float lines_volts_amplitude[IG_CONFIG_LINES_MAX];
+  float lines_volts_dc_offset[IG_CONFIG_LINES_MAX];
+
   // True once a line's RMS window is full. Before that the RMS value is
   // computed from a partial window and must not be used for decisions.
   bool lines_ready[IG_CONFIG_LINES_MAX];

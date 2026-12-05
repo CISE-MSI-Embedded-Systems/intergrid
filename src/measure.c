@@ -42,9 +42,45 @@ static inline double rms_update(IgRmsSamples *rms, double sample) {
   return sqrt(rms->sum_squared / (double)rms->count);
 }
 
-// Called by the platform once per sample (every 1 ms). Updates the RMS of
-// every line, marks lines whose window is full, then runs the protection
-// logic on the fresh values.
+// DC offset (V): mean of the voltage samples in the window.
+static inline double dc_offset_update(const IgRmsSamples *samples) {
+  if (samples->count == 0) {
+    return 0.0;
+  }
+
+  double sum = 0.0;
+
+  for (int i = 0; i < samples->count; i += 1) {
+    sum += samples->samples[i];
+  }
+
+  return sum / (double)samples->count;
+}
+
+// Peak-to-peak voltage (V): maximum minus minimum sample.
+static inline double vpp_update(const IgRmsSamples *samples) {
+  if (samples->count == 0) {
+    return 0.0;
+  }
+
+  double min = samples->samples[0];
+  double max = samples->samples[0];
+
+  for (int i = 1; i < samples->count; i += 1) {
+    if (samples->samples[i] < min) {
+      min = samples->samples[i];
+    }
+
+    if (samples->samples[i] > max) {
+      max = samples->samples[i];
+    }
+  }
+
+  return max - min;
+}
+
+// Called every 1 ms to update measurements, mark full windows,
+// and run the protection logic.
 void ig_on_sample(Ig *ig, Pf *pf, double time, const float *buf_volts,
                   const float *buf_amps, uint8_t len) {
   // Never write past our arrays, whatever the caller passes.
@@ -53,13 +89,24 @@ void ig_on_sample(Ig *ig, Pf *pf, double time, const float *buf_volts,
 
   ig->time = time;
 
-  // TODO: analyze samples (more than just rms)
+  // TODO: add period and frequency measurements.
   IgMeasurements *m = &ig->measurements;
+
   for (int i = 0; i < len; i += 1) {
     m->lines_volts_rms[i] =
         rms_update(&m->lines_volts_rms_samples[i], buf_volts[i]);
     m->lines_amps_rms[i] =
         rms_update(&m->lines_amps_rms_samples[i], buf_amps[i]);
+
+    m->lines_volts_dc_offset[i] =
+        dc_offset_update(&m->lines_volts_rms_samples[i]);
+
+    m->lines_volts_vpp[i] =
+        vpp_update(&m->lines_volts_rms_samples[i]);
+
+    // Half of Vpp gives the amplitude of a symmetric signal.
+    m->lines_volts_amplitude[i] = m->lines_volts_vpp[i] / 2.0f;
+
     m->lines_ready[i] =
         m->lines_volts_rms_samples[i].count == IG_RMS_WINDOW_SAMPLES;
   }
