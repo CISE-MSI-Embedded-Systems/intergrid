@@ -8,6 +8,10 @@
 #include "intergrid/intergrid.h"
 #include <math.h>
 
+#define IG_FREQUENCY_MIN_AMPLITUDE 0.1 // Minimum AC amplitude required for frequency estimation (V).
+#define IG_FREQUENCY_CROSSING_TIMEOUT 0.1 // Maximum time without a rising crossing (s).
+#define IG_FREQUENCY_MAX_SAMPLE_GAP 0.005 // Maximum allowed interval between consecutive samples (s).
+
 // Running RMS over the last IG_RMS_WINDOW_SAMPLES samples.
 // RMS = sqrt(mean of the squares). Instead of re-adding 100 squares on every
 // sample, we keep their sum and only swap the oldest square for the newest.
@@ -107,10 +111,51 @@ static inline bool rising_crossing_update(IgFrequencyState *state,
   return crossing;
 }
 
+// Clears frequency measurements and crossing history.
+static inline void frequency_reset(IgMeasurements *m, int line) {
+  IgFrequencyState *state = &m->lines_frequency_state[line];
+
+  // Reset the stored samples and crossing timestamps.
+  state->previous_voltage = 0.0;
+  state->previous_time = 0.0;
+  state->last_crossing_time = 0.0;
+
+  state->has_previous_sample = false;
+  state->has_previous_crossing = false;
+
+  // Clear outdated measurements and mark them as invalid.
+  m->lines_volts_period[line] = 0.0f;
+  m->lines_volts_frequency[line] = 0.0f;
+  m->lines_frequency_valid[line] = false;
+}
+
 // Calculates period and frequency from consecutive rising crossings.
 static inline void frequency_update(IgMeasurements *m, int line,
                                     double voltage, double time) {
   IgFrequencyState *state = &m->lines_frequency_state[line];
+
+  // Reject signals with insufficient AC amplitude.
+  if (m->lines_volts_amplitude[line] < IG_FREQUENCY_MIN_AMPLITUDE) {
+    frequency_reset(m, line);
+    return;
+  }
+
+  // Reset frequency tracking after invalid sample intervals.
+  if (state->has_previous_sample) {
+    double sample_interval = time - state->previous_time;
+
+    if (sample_interval <= 0.0 ||
+        sample_interval > IG_FREQUENCY_MAX_SAMPLE_GAP) {
+      frequency_reset(m, line);
+    }
+  }
+
+  // Invalidate measurements when rising crossings stop occurring.
+  if (state->has_previous_crossing &&
+      time - state->last_crossing_time >
+          IG_FREQUENCY_CROSSING_TIMEOUT) {
+    frequency_reset(m, line);
+  }
 
   double crossing_time = 0.0;
 
@@ -171,6 +216,8 @@ void ig_on_sample(Ig *ig, Pf *pf, double time, const float *buf_volts,
     // Wait for a full window before estimating frequency.
     if (m->lines_ready[i]) {
       frequency_update(m, i, buf_volts[i], time);
+    } else {
+      frequency_reset(m, i);
     }
   }
   m->lines_len = len;
