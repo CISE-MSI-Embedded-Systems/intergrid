@@ -107,6 +107,37 @@ static inline bool rising_crossing_update(IgFrequencyState *state,
   return crossing;
 }
 
+// Calculates period and frequency from consecutive rising crossings.
+static inline void frequency_update(IgMeasurements *m, int line,
+                                    double voltage, double time) {
+  IgFrequencyState *state = &m->lines_frequency_state[line];
+
+  double crossing_time = 0.0;
+
+  // Return if no rising crossing is detected.
+  if (!rising_crossing_update(state, voltage, time,
+                             m->lines_volts_dc_offset[line],
+                             &crossing_time)) {
+    return;
+  }
+
+  // Calculate period and frequency once two crossings are available.
+  if (state->has_previous_crossing) {
+    double period = crossing_time - state->last_crossing_time;
+
+    // Avoid division by zero or negative periods.
+    if (period > 0.0) {
+      m->lines_volts_period[line] = period;
+      m->lines_volts_frequency[line] = 1.0 / period;
+      m->lines_frequency_valid[line] = true;
+    }
+  }
+
+  // Store the crossing time for the next period calculation.
+  state->last_crossing_time = crossing_time;
+  state->has_previous_crossing = true;
+}
+
 // Called every 1 ms to update measurements, mark full windows,
 // and run the protection logic.
 void ig_on_sample(Ig *ig, Pf *pf, double time, const float *buf_volts,
@@ -117,7 +148,6 @@ void ig_on_sample(Ig *ig, Pf *pf, double time, const float *buf_volts,
 
   ig->time = time;
 
-  // TODO: add period and frequency measurements.
   IgMeasurements *m = &ig->measurements;
 
   for (int i = 0; i < len; i += 1) {
@@ -137,6 +167,11 @@ void ig_on_sample(Ig *ig, Pf *pf, double time, const float *buf_volts,
 
     m->lines_ready[i] =
         m->lines_volts_rms_samples[i].count == IG_RMS_WINDOW_SAMPLES;
+
+    // Wait for a full window before estimating frequency.
+    if (m->lines_ready[i]) {
+      frequency_update(m, i, buf_volts[i], time);
+    }
   }
   m->lines_len = len;
 
