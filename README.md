@@ -38,6 +38,7 @@ See `docs/WALKTHROUGH.md` for how the code works.
 
 Requires `arduino-cli` with the `arduino:avr` core, and `simavr` to emulate
 (`brew tap osx-cross/avr && brew install simavr` on macOS, `sudo apt install simavr` on Ubuntu/WSL2).
+The sketch also needs the LoRa library: `arduino-cli lib install LoRa@0.8.0`.
 
 ```
 cd ./build
