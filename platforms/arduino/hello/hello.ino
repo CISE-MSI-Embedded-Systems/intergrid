@@ -1,4 +1,5 @@
 #include <Arduino.h>
+#include <LoRa.h>
 #include <stdarg.h>
 #include <stdio.h>
 
@@ -8,15 +9,24 @@ extern "C" {
 
 #define PF_RELAYS_LEN 4
 
+// inAir9 (SX1276) wiring and settings tested on the bench.
+#define PF_RADIO_CS_PIN 10
+#define PF_RADIO_RESET_PIN 9
+#define PF_RADIO_DIO0_PIN 8
+#define PF_RADIO_FREQUENCY 915E6
+#define PF_RADIO_TX_DBM 2
+
 struct Pf {
   uint8_t relay_pins[PF_RELAYS_LEN];
   PfRelayState relays[PF_RELAYS_LEN];
+  bool radio_ok;
 };
 
 static Pf pf = {
     .relay_pins = {2, 3, 4, 5},
     .relays = {PF_RELAY_DISCONNECTED, PF_RELAY_DISCONNECTED,
                PF_RELAY_DISCONNECTED, PF_RELAY_DISCONNECTED},
+    .radio_ok = false,
 };
 
 // ---------------------------------------------------------------------------
@@ -45,12 +55,34 @@ void pf_set_relay(Pf *pf, uint8_t index, PfRelayState relay_state) {
   pf->relays[index] = relay_state;
 }
 
-// TODO: use the real radio. For now, dump the bytes as hex over serial.
+// Non-blocking: the packet is dropped if the previous one is still on air.
 void pf_radio_broadcast(Pf *pf, const uint8_t *data, uint8_t len) {
   pf_printf(pf, "[radio] %u bytes:", len);
   for (uint8_t i = 0; i < len; i++)
     pf_printf(pf, " %02X", data[i]);
-  pf_printf(pf, "\n");
+
+  if (!pf->radio_ok) {
+    pf_printf(pf, " (no radio)\n");
+    return;
+  }
+  if (!LoRa.beginPacket()) {
+    pf_printf(pf, " (busy, dropped)\n");
+    return;
+  }
+  LoRa.write(data, len);
+  LoRa.endPacket(true);
+  pf_printf(pf, " sent\n");
+}
+
+static bool radio_init(void) {
+  LoRa.setPins(PF_RADIO_CS_PIN, PF_RADIO_RESET_PIN, PF_RADIO_DIO0_PIN);
+  // 1 MHz: the 5 V -> 3.3 V resistor dividers round the SPI edges.
+  LoRa.setSPIFrequency(1000000);
+  if (!LoRa.begin(PF_RADIO_FREQUENCY))
+    return false;
+  // The inAir9 antenna is wired to RFO, not PA_BOOST.
+  LoRa.setTxPower(PF_RADIO_TX_DBM, PA_OUTPUT_RFO_PIN);
+  return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -89,6 +121,9 @@ void setup() {
 
   for (uint8_t i = 0; i < PF_RELAYS_LEN; i++)
     pinMode(pf.relay_pins[i], OUTPUT);
+
+  pf.radio_ok = radio_init();
+  pf_printf(&pf, "[radio] init %s\n", pf.radio_ok ? "OK" : "FAIL");
 
   pf_printf(&pf, "Hello from pf_printf (%d, %s)\n", 42, "ok");
 }
